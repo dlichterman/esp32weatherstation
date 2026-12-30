@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 430" width="760" height="430" font-family="Segoe UI, Helvetica, Arial, sans-serif" role="img" aria-labelledby="t d">
+  <title id="t">Battery voltage divider wiring</title>
+  <desc id="d">TP4056 OUT+ goes through a switch or plug to the ESP32 5V (VBUS) pin. After the switch it also goes through a 100k resistor R1 to a midpoint, then through a 100k resistor R2 to ground. The midpoint connects to ESP32 GPIO34, with a 100nF capacitor from the midpoint to ground. TP4056 OUT- and ESP32 GND share the same ground.</desc>
+  <rect x="1" y="1" width="758" height="428" rx="10" fill="#ffffff" stroke="#d0d7de"/>
+  <g fill="#eaf2fb" stroke="#1f5f99" stroke-width="2">
+    <rect x="30" y="50" width="130" height="330" rx="8"/>
+    <rect x="600" y="50" width="130" height="330" rx="8"/>
+  </g>
+  <g fill="#1f2328" font-size="18" font-weight="600" text-anchor="middle">
+    <text x="95" y="135">TP4056</text><text x="665" y="135">ESP32</text>
+  </g>
+  <g fill="#1f2328" font-size="16" font-weight="600">
+    <text x="150" y="85" text-anchor="end">OUT+</text><text x="150" y="355" text-anchor="end">OUT-</text>
+    <text x="610" y="85">5V / VBUS</text><text x="610" y="220">GPIO34</text><text x="610" y="355">GND</text>
+  </g>
+  <g fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M160 80H200M200 80L236 62M240 80H600M300 80V110" stroke="#c62828"/>
+    <path d="M300 180V250M300 215H600M450 215V270" stroke="#2e7d32"/>
+    <path d="M300 320V350M450 282V350M160 350H600" stroke="#1f2328"/>
+    <path d="M428 270H472M428 282H472" stroke="#1f2328" stroke-width="4"/>
+  </g>
+  <g fill="#fff4d6" stroke="#1f2328" stroke-width="2.5">
+    <rect x="285" y="110" width="30" height="70" rx="3"/><rect x="285" y="250" width="30" height="70" rx="3"/>
+  </g>
+  <g><circle cx="200" cy="80" r="4" fill="#c62828"/><circle cx="240" cy="80" r="4" fill="#c62828"/><circle cx="300" cy="80" r="6" fill="#c62828"/><circle cx="300" cy="215" r="6" fill="#2e7d32"/><circle cx="450" cy="215" r="6" fill="#2e7d32"/><circle cx="300" cy="350" r="6" fill="#1f2328"/><circle cx="450" cy="350" r="6" fill="#1f2328"/></g>
+  <g fill="#1f2328" font-size="16">
+    <text x="327" y="142" font-weight="600">R1</text><text x="327" y="162">100k</text>
+    <text x="327" y="282" font-weight="600">R2</text><text x="327" y="302">100k</text>
+    <text x="484" y="272" font-weight="600">C1</text><text x="484" y="292">100nF</text>
+  </g>
+  <g font-size="14">
+    <text x="220" y="50" fill="#1f2328" text-anchor="middle">Switch or plug</text>
+    <text x="450" y="70" fill="#c62828" text-anchor="middle">Power, 3.0 to 4.2V</text>
+    <text x="286" y="211" fill="#2e7d32" text-anchor="end">Midpoint</text>
+    <text x="286" y="229" fill="#2e7d32" text-anchor="end">1.5 to 2.1V</text>
+    <text x="380" y="375" fill="#1f2328" text-anchor="middle">Shared ground</text>
+  </g>
+</svg>
