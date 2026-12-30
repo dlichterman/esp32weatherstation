@@ -9,9 +9,17 @@
 //Define sensors
 BME280I2C bme;
 DS18B20 ds(15);
+constexpr uint8_t SHT40_ADDR = 0x44;  // some variants use 0x45 or 0x46
+
+// Battery divider: battery+ -> R_TOP -> BATTERY_PIN -> R_BOTTOM -> GND
+constexpr int BATTERY_PIN = 34;  // must be an ADC1 pin (GPIO32-39) to work with Wi-Fi
+constexpr float R_TOP = 100000.0f;
+constexpr float R_BOTTOM = 100000.0f;
+constexpr float BATTERY_CAL = 1.0f;  // multimeter voltage / printed voltage
 
 #define uS_TO_S_FACTOR 1000000ULL /* Conversion factor for micro seconds to seconds */
-#define TIME_TO_SLEEP 60          /* Time ESP32 will go to sleep (in seconds) */
+#define TIME_TO_SLEEP 300         /* Time ESP32 will go to sleep (in seconds) */
+#define WIFI_TIMEOUT_MS 20000     /* Give up on Wi-Fi after this long and go back to sleep */
 
 int LED_BUILTIN = 2;
 
@@ -45,15 +53,61 @@ void print_wakeup_reason() {
   pinMode (LED_BUILTIN, OUTPUT);
 }
 
+// Sensirion CRC-8: polynomial 0x31, init 0xFF
+uint8_t crc8(const uint8_t *data, int len) {
+  uint8_t crc = 0xFF;
+  while (len--) {
+    crc ^= *data++;
+    for (int i = 0; i < 8; i++)
+      crc = (crc & 0x80) ? (crc << 1) ^ 0x31 : crc << 1;
+  }
+  return crc;
+}
+
+bool readSHT40(float &tempC, float &humidity) {
+  Wire.beginTransmission(SHT40_ADDR);
+  Wire.write(0xFD);  // high-precision measurement, heater off
+  if (Wire.endTransmission() != 0) return false;
+
+  delay(10);  // measurement takes up to 8.3 ms
+
+  uint8_t buf[6];
+  if (Wire.requestFrom(SHT40_ADDR, (uint8_t)6) != 6) return false;
+  for (uint8_t &b : buf) b = Wire.read();
+
+  if (crc8(buf, 2) != buf[2] || crc8(buf + 3, 2) != buf[5]) return false;
+
+  uint16_t rawT = (buf[0] << 8) | buf[1];
+  uint16_t rawH = (buf[3] << 8) | buf[4];
+  tempC = -45.0f + 175.0f * rawT / 65535.0f;
+  humidity = constrain(-6.0f + 125.0f * rawH / 65535.0f, 0.0f, 100.0f);
+  return true;
+}
+
+float readBatteryVoltage() {
+  uint32_t sum = 0;
+  for (int i = 0; i < 32; i++) sum += analogReadMilliVolts(BATTERY_PIN);
+  return sum / 32.0f / 1000.0f * (R_TOP + R_BOTTOM) / R_BOTTOM * BATTERY_CAL;
+}
+
 void doWeather()
 {
+  // Read before Wi-Fi starts, because its current draw pulls the voltage down
+  float battery = readBatteryVoltage();
+
   analogWrite(LED_BUILTIN, 5);
   WiFi.mode(WIFI_STA);
   WiFi.config(INADDR_NONE, INADDR_NONE, INADDR_NONE, INADDR_NONE);
   WiFi.setHostname(hostname.c_str());
   WiFi.begin(ssid,password);
   Serial.print("Connecting to WiFi ..");
+  unsigned long wifiStart = millis();
   while (WiFi.status() != WL_CONNECTED) {
+    if (millis() - wifiStart > WIFI_TIMEOUT_MS) {
+      Serial.println(" timed out, trying again after sleep");
+      analogWrite(LED_BUILTIN, LOW);
+      return;
+    }
     Serial.print('.');
     delay(50);
   }
@@ -105,6 +159,14 @@ void doWeather()
   Serial.print(hum);
   Serial.println(" %");
 
+  float tempSHT(NAN), humSHT(NAN);
+  if (readSHT40(tempSHT, humSHT))
+    Serial.printf("SHT40: %.2f *C  %.1f %%RH\n", tempSHT, humSHT);
+  else
+    Serial.println("SHT40 read failed");
+
+  Serial.printf("Battery: %.2f V\n", battery);
+
   while (ds.selectNext()) {
     uint8_t address[8];
     ds.getAddress(address);
@@ -130,6 +192,9 @@ void doWeather()
   data["TemperatureDS"] = tempDS;
   data["Pressure"] = pres;
   data["Humidity"] = hum;
+  data["TemperatureSHT"] = tempSHT;
+  data["HumiditySHT"] = humSHT;
+  data["BatteryVoltage"] = battery;
   data["isLive"] = live;
 
 
