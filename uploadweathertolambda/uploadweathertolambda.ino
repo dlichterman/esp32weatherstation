@@ -20,6 +20,11 @@ constexpr float BATTERY_CAL = 1.0f;  // multimeter voltage / printed voltage
 #define uS_TO_S_FACTOR 1000000ULL /* Conversion factor for micro seconds to seconds */
 #define TIME_TO_SLEEP 300         /* Time ESP32 will go to sleep (in seconds) */
 #define WIFI_TIMEOUT_MS 20000     /* Give up on Wi-Fi after this long and go back to sleep */
+#define WIFI_FAST_TIMEOUT_MS 4000 /* Give up on the remembered router after this long and scan instead */
+
+// Router details kept through deep sleep so most wake-ups can skip the scan
+RTC_DATA_ATTR uint8_t wifiChannel = 0;  // 0 = nothing remembered
+RTC_DATA_ATTR uint8_t wifiBssid[6];
 
 int LED_BUILTIN = 2;
 
@@ -90,26 +95,60 @@ float readBatteryVoltage() {
   return sum / 32.0f / 1000.0f * (R_TOP + R_BOTTOM) / R_BOTTOM * BATTERY_CAL;
 }
 
+bool waitForWiFi(unsigned long timeoutMs) {
+  unsigned long start = millis();
+  while (WiFi.status() != WL_CONNECTED) {
+    if (millis() - start > timeoutMs) return false;
+    delay(10);
+  }
+  Serial.printf("WiFi connected in %lu ms\n", millis() - start);
+  return true;
+}
+
+bool connectWiFi() {
+  WiFi.persistent(false);  // don't write the credentials to flash on every wake-up
+  WiFi.mode(WIFI_STA);
+#ifdef STATIC_IP
+  IPAddress ip, gateway, subnet, dns;
+  ip.fromString(STATIC_IP);
+  gateway.fromString(STATIC_GATEWAY);
+  subnet.fromString(STATIC_SUBNET);
+  dns.fromString(STATIC_DNS);
+  WiFi.config(ip, gateway, subnet, dns);
+#else
+  WiFi.config(INADDR_NONE, INADDR_NONE, INADDR_NONE, INADDR_NONE);
+#endif
+  WiFi.setHostname(hostname.c_str());
+
+  if (wifiChannel != 0) {
+    Serial.println("Connecting to remembered router");
+    WiFi.begin(ssid, password, wifiChannel, wifiBssid);
+    if (waitForWiFi(WIFI_FAST_TIMEOUT_MS)) return true;
+    Serial.println("Remembered router failed");
+    wifiChannel = 0;
+    WiFi.disconnect();
+    delay(100);
+  }
+
+  Serial.println("Scanning for WiFi");
+  WiFi.begin(ssid, password);
+  if (!waitForWiFi(WIFI_TIMEOUT_MS)) return false;
+
+  wifiChannel = WiFi.channel();
+  memcpy(wifiBssid, WiFi.BSSID(), sizeof(wifiBssid));
+  return true;
+}
+
 void doWeather()
 {
   // Read before Wi-Fi starts, because its current draw pulls the voltage down
   float battery = readBatteryVoltage();
 
   analogWrite(LED_BUILTIN, 5);
-  WiFi.mode(WIFI_STA);
-  WiFi.config(INADDR_NONE, INADDR_NONE, INADDR_NONE, INADDR_NONE);
-  WiFi.setHostname(hostname.c_str());
-  WiFi.begin(ssid,password);
-  Serial.print("Connecting to WiFi ..");
-  unsigned long wifiStart = millis();
-  while (WiFi.status() != WL_CONNECTED) {
-    if (millis() - wifiStart > WIFI_TIMEOUT_MS) {
-      Serial.println(" timed out, trying again after sleep");
-      analogWrite(LED_BUILTIN, LOW);
-      return;
-    }
-    Serial.print('.');
-    delay(50);
+  if (!connectWiFi()) {
+    Serial.println("WiFi timed out, trying again after sleep");
+    analogWrite(LED_BUILTIN, LOW);
+    return;
   }
   Serial.println(WiFi.localIP());
   Serial.print(WiFi.SSID());
@@ -234,8 +273,7 @@ void setup() {
   delay(50);  //Take some time to open up the Serial Monitor
     
     esp_sleep_pd_config(ESP_PD_DOMAIN_RTC_PERIPH,   ESP_PD_OPTION_OFF);
-    esp_sleep_pd_config(ESP_PD_DOMAIN_RTC_SLOW_MEM, ESP_PD_OPTION_OFF);
-    esp_sleep_pd_config(ESP_PD_DOMAIN_RTC_FAST_MEM, ESP_PD_OPTION_OFF);
+    // RTC memory stays on because it holds the remembered router
     esp_sleep_pd_config(ESP_PD_DOMAIN_XTAL,         ESP_PD_OPTION_OFF);
 
 
