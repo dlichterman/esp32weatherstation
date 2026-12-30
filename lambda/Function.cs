@@ -18,8 +18,11 @@ public class WeatherData
 {
     public double? TemperatureBME { get; set; }
     public double? TemperatureDS { get; set; }
-    public double Pressure { get; set; }
-    public double Humidity { get; set; }
+    public double? TemperatureSHT { get; set; }
+    public double? Pressure { get; set; }
+    public double? Humidity { get; set; }
+    public double? HumiditySHT { get; set; }
+    public double? BatteryVoltage { get; set; }
     public int isLive { get; set; }
 }
 public class InputObject
@@ -107,7 +110,11 @@ public class Function
             }
 
             //call wunderground API to post data
-            if (input.data.isLive == 2)
+            if (input.data.isLive == 2 && !wundergroundEnabled())
+            {
+                context.Logger.LogInformation("Weather Underground upload is turned off by wuEnabled");
+            }
+            else if (input.data.isLive == 2)
             {
                 // Placeholder for actual API call to Weather Underground
                 context.Logger.LogInformation("Posting data to Weather Underground...");
@@ -118,36 +125,63 @@ public class Function
                 URL += "ID=" + Environment.GetEnvironmentVariable("wuid");
                 URL += "&PASSWORD=" + Environment.GetEnvironmentVariable("wupassword");
                 URL += "&dateutc=now";
-                switch (Environment.GetEnvironmentVariable("tempSensor"))
+                string tempSensor = Environment.GetEnvironmentVariable("tempSensor");
+                double? temp = null;
+                double? humidity = input.data.Humidity ?? input.data.HumiditySHT;
+
+                switch (tempSensor)
                 {
                     case "BME" :
-                        URL += "&tempf=" + CtoF(input.data.TemperatureBME.GetValueOrDefault()).ToString();
-                        URL += "&dewptf=" + DewPtF(input.data.TemperatureBME.GetValueOrDefault(), input.data.Humidity).ToString();
+                        temp = input.data.TemperatureBME;
+                        doUpload = temp.HasValue;
                         break;
                     case "DS":
                         if (input.data.TemperatureDS.HasValue)
                         {
-                            if (Math.Abs(input.data.TemperatureDS.GetValueOrDefault() - input.data.TemperatureBME.GetValueOrDefault()) < int.Parse(Environment.GetEnvironmentVariable("tempdiff")))
+                            // Only trust the DS18B20 when it agrees with another sensor
+                            double? reference = input.data.TemperatureBME ?? input.data.TemperatureSHT;
+                            if (reference.HasValue && Math.Abs(input.data.TemperatureDS.Value - reference.Value) < int.Parse(Environment.GetEnvironmentVariable("tempdiff")))
                             {
-                                URL += "&tempf=" + CtoF(input.data.TemperatureDS.GetValueOrDefault()).ToString();
-                                URL += "&dewptf=" + DewPtF(input.data.TemperatureDS.GetValueOrDefault(), input.data.Humidity).ToString();
+                                temp = input.data.TemperatureDS;
                             }
                             else
                             {
-                                context.Logger.LogInformation("DS temp sensor drift too high");
-                                doUpload = false;
+                                context.Logger.LogInformation("DS temp sensor drift too high, or no other sensor to check it against");
                             }
                         }
-                        else if (input.data.TemperatureBME.HasValue)
+                        else
                         {
-                            URL += "&tempf=" + CtoF(input.data.TemperatureBME.GetValueOrDefault()).ToString();
-                            URL += "&dewptf=" + DewPtF(input.data.TemperatureBME.GetValueOrDefault(), input.data.Humidity).ToString();
+                            temp = input.data.TemperatureBME;
                         }
-
+                        doUpload = temp.HasValue;
+                        break;
+                    case "SHT":
+                        temp = input.data.TemperatureSHT ?? input.data.TemperatureBME;
+                        humidity = input.data.HumiditySHT ?? input.data.Humidity;
+                        doUpload = temp.HasValue;
                         break;
                 }
-                URL += "&humidity=" + input.data.Humidity.ToString();
-                URL += "&baromin=" + input.data.Pressure.ToString();
+
+                if (!doUpload)
+                {
+                    context.Logger.LogInformation("No usable temperature, skipping Weather Underground");
+                }
+                if (temp.HasValue)
+                {
+                    URL += "&tempf=" + CtoF(temp.Value).ToString();
+                }
+                if (temp.HasValue && humidity.HasValue)
+                {
+                    URL += "&dewptf=" + DewPtF(temp.Value, humidity.Value).ToString();
+                }
+                if (humidity.HasValue)
+                {
+                    URL += "&humidity=" + humidity.Value.ToString();
+                }
+                if (input.data.Pressure.HasValue)
+                {
+                    URL += "&baromin=" + input.data.Pressure.Value.ToString();
+                }
                 URL += "&softwaretype=DIYESP32&action=updateraw&realtime=1&rtfreq=60";
                 if(doUpload)
                 {
@@ -163,7 +197,7 @@ public class Function
         var responseBody = new
             {
                 status = "success",
-                message = $"Processed tempBME:'{input.data.TemperatureBME}' tempDS:'{input.data.TemperatureDS}' pres:'{input.data.Pressure}' hum:'{input.data.Humidity}'"
+                message = $"Processed tempBME:'{input.data.TemperatureBME}' tempDS:'{input.data.TemperatureDS}' pres:'{input.data.Pressure}' hum:'{input.data.Humidity}' tempSHT:'{input.data.TemperatureSHT}' humSHT:'{input.data.HumiditySHT}' battery:'{input.data.BatteryVoltage}'"
             };
 
         return new APIGatewayHttpApiV2ProxyResponse
@@ -172,6 +206,13 @@ public class Function
             Body = JsonSerializer.Serialize(responseBody),
             Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
         };
+    }
+
+    // Lets the station run its production code without publishing. On unless wuEnabled is set to false, 0, off or no.
+    public bool wundergroundEnabled()
+    {
+        string setting = (Environment.GetEnvironmentVariable("wuEnabled") ?? "").Trim().ToLowerInvariant();
+        return setting is not ("false" or "0" or "off" or "no");
     }
 
     public bool validateApiKey(string apiKey)
