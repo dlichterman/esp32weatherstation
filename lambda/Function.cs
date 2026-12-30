@@ -110,7 +110,11 @@ public class Function
             }
 
             //call wunderground API to post data
-            if (input.data.isLive == 2)
+            if (input.data.isLive == 2 && !wundergroundEnabled())
+            {
+                context.Logger.LogInformation("Weather Underground upload is turned off by wuEnabled");
+            }
+            else if (input.data.isLive == 2)
             {
                 // Placeholder for actual API call to Weather Underground
                 context.Logger.LogInformation("Posting data to Weather Underground...");
@@ -202,6 +206,13 @@ public class Function
             Body = JsonSerializer.Serialize(responseBody),
             Headers = new Dictionary<string, string> { { "Content-Type", "application/json" } }
         };
+    }
+
+    // Lets the station run its production code without publishing. On unless wuEnabled is set to false, 0, off or no.
+    public bool wundergroundEnabled()
+    {
+        string setting = (Environment.GetEnvironmentVariable("wuEnabled") ?? "").Trim().ToLowerInvariant();
+        return setting is not ("false" or "0" or "off" or "no");
     }
 
     public bool validateApiKey(string apiKey)

@@ -18,7 +18,7 @@ constexpr float R_BOTTOM = 100000.0f;
 constexpr float BATTERY_CAL = 1.0f;  // multimeter voltage / printed voltage
 
 #define uS_TO_S_FACTOR 1000000ULL /* Conversion factor for micro seconds to seconds */
-#define TIME_TO_SLEEP 300         /* Time ESP32 will go to sleep (in seconds) */
+#define TIME_TO_SLEEP 60         /* Time ESP32 will go to sleep (in seconds) */
 #define WIFI_TIMEOUT_MS 20000     /* Give up on Wi-Fi after this long and go back to sleep */
 #define WIFI_FAST_TIMEOUT_MS 4000 /* Give up on the remembered router after this long and scan instead */
 

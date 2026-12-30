@@ -15,6 +15,10 @@ Fill out variables in the vars.h file for arduino, and in the Lambda function se
 
 Set the Lambda's `tempSensor` environment variable to choose the temperature sent to Weather Underground: `BME`, `DS` or `SHT`. `SHT` also uses the SHT40's humidity, and falls back to the BME280 if the SHT40 can't be read.
 
+## Turning off Weather Underground
+
+Set the Lambda's `wuEnabled` environment variable to `false` to save readings to DynamoDB without sending them to Weather Underground, even when the ESP32 sends `live = 2`. Set it to `true` or remove it to start publishing.
+
 ## Faster Wi-Fi connection (optional)
 
 The board remembers the router's channel between readings, so most connections skip the scan. A fixed IP address also skips DHCP. To use one, reserve an address in your router and add these to `vars.h`:
